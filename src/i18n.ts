@@ -42,7 +42,7 @@ const categories: Record<Language, Record<CategoryId, string>> = {
     language: 'Jezik',
     food: 'Hrana',
     choice: 'Izbor',
-    random: 'Slučajno',
+    random: 'Razno',
   },
 }
 
@@ -94,7 +94,7 @@ export const text = {
   followPath: (language: Language, name: string) =>
     pick(language, `${name}, follow a highlighted path.`, `${name}, prati označenu stazu.`),
   reachesFinish: (language: Language, name: string) =>
-    pick(language, `${name} reaches the finish.`, `${name} stiže na cilj.`),
+    pick(language, `${name} reaches Brain.`, `${name} stiže na Mozak.`),
   addTeam: (language: Language) => pick(language, 'Add team', 'Dodaj ekipu'),
   answersToWin: (language: Language) => pick(language, 'Answers to win', 'Točnih za pobjedu'),
   skipOffer: (language: Language, space: string) =>
@@ -153,7 +153,7 @@ export const text = {
   redo: (language: Language) => pick(language, 'New question', 'Novo pitanje'),
   correct: (language: Language) => pick(language, 'Correct', 'Točno'),
   wrong: (language: Language) => pick(language, 'Wrong', 'Netočno'),
-  toFinish: (language: Language) => pick(language, 'to the finish', 'prema cilju'),
+  toFinish: (language: Language) => pick(language, 'to Brain', 'Mozak'),
   toward: (language: Language, label: string) => pick(language, `toward ${label}`, label),
   ahead: (language: Language) => pick(language, 'ahead', 'naprijed'),
   team: (language: Language) => pick(language, 'Team', 'Ekipa'),
@@ -173,7 +173,7 @@ export const text = {
     ),
   pickPath: (language: Language) => pick(language, 'Pick another path.', 'Odaberi drugi put.'),
   startSpace: (language: Language) => pick(language, 'Start', 'Start'),
-  finishSpace: (language: Language) => pick(language, 'Finish', 'Cilj'),
+  finishSpace: (language: Language) => pick(language, 'Brain', 'Mozak'),
   roundRules: (language: Language, answers: number, seconds: number, difficulty: string) =>
     pick(
       language,

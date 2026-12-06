@@ -936,7 +936,14 @@ function Race({
           const color = category ? '#1a1612' : '#f4efe6'
           const body = (
             <>
-              <span>{label}</span>
+              {space.kind === 'finish' ? (
+                <>
+                  <BrainMark />
+                  <span className="sr-only">{label}</span>
+                </>
+              ) : (
+                <span>{label}</span>
+              )}
               <MissMarks teams={match.teams} spaceId={space.id} />
               {here.length > 0 ? (
                 <span className="pawns">
@@ -1380,6 +1387,20 @@ function Preparing({
         <span className="sr-only">{text.translating(language)}</span>
       </div>
     </main>
+  )
+}
+
+function BrainMark() {
+  return (
+    <svg className="brain" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 10c-6 0-10 4-11 9-5 1-9 5-9 10 0 4 3 8 7 9 0 6 5 12 13 12s13-6 13-12c4-1 7-5 7-9 0-5-4-9-9-10-1-5-5-9-11-9z" />
+      <path d="M32 14v32" />
+      <path d="M22 24c3 2 4 2 7 0" />
+      <path d="M35 24c3 2 4 2 7 0" />
+      <path d="M21 32c3 2 5 2 8 0" />
+      <path d="M35 32c3 2 5 2 8 0" />
+      <path d="M24 39c2.5 1.5 4 1.5 8 0" />
+    </svg>
   )
 }
 
