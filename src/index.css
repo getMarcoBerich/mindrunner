@@ -892,6 +892,37 @@ button:focus-visible {
   line-height: 1.2;
 }
 
+.play:has(.choices) .timer {
+  font-size: clamp(3.2rem, 12vw, 4.6rem);
+}
+
+.play:has(.choices) .prompt {
+  margin-bottom: 0.85rem;
+  font-size: clamp(1.35rem, 3.4vw, 1.85rem);
+}
+
+.choices {
+  list-style: none;
+  margin: 0 0 1.2rem;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.choice {
+  margin: 0;
+  padding: 0.55rem 0.9rem;
+  border-radius: 14px;
+  background: #221f1a;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.choice--answer {
+  background: var(--good-bg);
+  color: var(--good);
+}
+
 .asked {
   margin: 1.2rem 0 0;
   color: var(--muted);

@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /mindrunner/
+          VITE_TRANSLATE_EMAIL: ${{ secrets.TRANSLATE_EMAIL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

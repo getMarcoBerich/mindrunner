@@ -1,7 +1,17 @@
 import { questionCategories } from './data/categories'
 import { randomLayoutSeed } from './data/board'
 import { createMatch, maxTeams, missLimit, type Match, type Team } from './match'
-import type { CategoryId, DifficultyFilter, Language, LiveSnapshot, PendingMove, Settings } from './types'
+import type {
+  CategoryId,
+  Difficulty,
+  DifficultyFilter,
+  Language,
+  LiveSnapshot,
+  PendingMove,
+  Question,
+  QuestionType,
+  Settings,
+} from './types'
 
 const SEEN_KEY = 'mindrunner.seen'
 const SETTINGS_KEY = 'mindrunner.settings'
@@ -104,6 +114,7 @@ export function loadLive(): LiveSnapshot | null {
       timedOut: Boolean(parsed.timedOut),
       totalMs: parsed.totalMs,
       pending,
+      question: readQuestion(parsed.question) ?? undefined,
     }
   } catch {
     return null
@@ -202,6 +213,35 @@ function readChosen(value: unknown): CategoryId[] {
     chosen.push(item)
   }
   return chosen
+}
+
+function readQuestion(value: unknown): Question | null {
+  if (!value || typeof value !== 'object') return null
+  const question = value as Partial<Question>
+  if (typeof question.id !== 'string' || question.id.length === 0) return null
+  if (typeof question.prompt !== 'string' || question.prompt.length === 0) return null
+  if (typeof question.answer !== 'string' || question.answer.length === 0) return null
+  if (!isAskedCategory(question.category) || !isDifficulty(question.difficulty)) return null
+  const choices = Array.isArray(question.choices)
+    ? question.choices.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : []
+  return {
+    id: question.id,
+    category: question.category,
+    difficulty: question.difficulty,
+    type: isQuestionType(question.type) ? question.type : 'straight',
+    prompt: question.prompt,
+    answer: question.answer,
+    ...(choices.length > 1 ? { choices } : {}),
+  }
+}
+
+function isDifficulty(value: unknown): value is Difficulty {
+  return value === 'easy' || value === 'medium' || value === 'hard'
+}
+
+function isQuestionType(value: unknown): value is QuestionType {
+  return value === 'straight' || value === 'hint' || value === 'story'
 }
 
 function readGuesses(value: unknown): Record<string, string> {

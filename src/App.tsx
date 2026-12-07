@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { I18nContext, categoryName, difficultyName, joinNames, questionKind, text, useI18n } from './i18n'
 import { croatian, useCroatian } from './translate'
+import { fetchTrivia } from './trivia'
 import { buildBoard, canSkipSpace, categoryForMove, pathLinks, randomLayoutSeed, type Space } from './data/board'
 import { categories, freshChoices, questionCategories } from './data/categories'
 import { drawDifferentQuestion, drawEstimate, drawQuestion, estimateById, questionById } from './game'
@@ -108,7 +109,7 @@ function initialScreen(): { screen: Screen; rememberId: string | null } {
       rememberId: null,
     }
   }
-  const question = questionById(live.questionId)
+  const question = live.question ?? questionById(live.questionId)
   if (!question) return { screen: { name: 'board' }, rememberId: null }
   if (live.phase === 'reveal') {
     return {
@@ -233,6 +234,7 @@ function App() {
       timedOut: screen.name === 'reveal' ? screen.timedOut : false,
       totalMs: screen.name === 'asking' ? screen.totalMs : 0,
       pending: screen.pending,
+      question: screen.question,
     })
   }, [screen])
 
@@ -422,18 +424,23 @@ function App() {
     setScreen({ name: 'board' })
   }
 
-  function ask(categoryId: CategoryId, pending: PendingMove, fromChoice = false) {
+  function ask(
+    categoryId: CategoryId,
+    pending: PendingMove,
+    fromChoice = false,
+    avoid?: { id: string; prompt: string; seen: ReadonlySet<string> },
+  ) {
     const category = categories.find((item) => item.id === categoryId)
     if (!category || category.id === 'choice' || category.id === 'random') return
     const answering = match.teams.find((entry) => entry.id === pending.teamId)
     const alreadyChosen = freshChoices(answering?.chosenCategories)
     if (fromChoice && alreadyChosen.includes(category.id)) return
-    const question = drawQuestion(category.id, settings.difficulty, seen)
-    if (!question) {
-      setNotice(text.noQuestions(settings.language, categoryName(settings.language, category.id)))
-      setScreen({ name: 'board' })
-      return
-    }
+    const token = ++presentToken.current
+    setNotice(null)
+    setSkipSpaceId(null)
+    setConfirmForget(false)
+    window.scrollTo(0, 0)
+    setScreen({ name: 'preparing', pending, categoryId: category.id })
     if (fromChoice) {
       const picked = category.id
       const teamId = pending.teamId
@@ -449,20 +456,38 @@ function App() {
         }),
       }))
     }
-    void presentQuestion(question, pending)
+    void loadAndPresent(category.id, pending, token, avoid)
   }
 
-  async function presentQuestion(question: Question, pending: PendingMove) {
-    const token = ++presentToken.current
+  async function loadAndPresent(
+    categoryId: CategoryId,
+    pending: PendingMove,
+    token: number,
+    avoid?: { id: string; prompt: string; seen: ReadonlySet<string> },
+  ) {
+    const remote = await fetchTrivia(categoryId, settings.difficulty, avoid?.prompt)
+    if (token !== presentToken.current) return
+    const question =
+      remote ??
+      (avoid
+        ? drawDifferentQuestion(categoryId, settings.difficulty, avoid.seen, avoid.id)
+        : drawQuestion(categoryId, settings.difficulty, seen))
+    if (!question) {
+      setNotice(text.noQuestions(settings.language, categoryName(settings.language, categoryId)))
+      setScreen({ name: 'board' })
+      return
+    }
+    await presentQuestion(question, pending, token)
+  }
+
+  async function presentQuestion(question: Question, pending: PendingMove, token: number) {
     if (settings.language === 'hr') {
-      setNotice(null)
-      setSkipSpaceId(null)
-      setConfirmForget(false)
-      window.scrollTo(0, 0)
-      setScreen({ name: 'preparing', pending, categoryId: question.category })
       await Promise.all([
         croatian(`${question.id}:prompt`, question.prompt),
         croatian(`${question.id}:answer`, question.answer),
+        ...(question.choices ?? []).map((choice, index) =>
+          croatian(`${question.id}:choice:${index}`, choice),
+        ),
       ])
       if (token !== presentToken.current) return
     }
@@ -491,10 +516,9 @@ function App() {
     if (screen.name !== 'asking' && screen.name !== 'reveal') return
     const current = screen.question
     const pending = screen.pending
-    const next = drawDifferentQuestion(current.category, settings.difficulty, seen, current.id)
-    if (!next) return
-    setSeen((ids) => addId(ids, current.id))
-    void presentQuestion(next, pending)
+    const blocked = addId(seen, current.id)
+    setSeen(blocked)
+    ask(current.category, pending, false, { id: current.id, prompt: current.prompt, seen: blocked })
   }
 
   function showAnswer() {
@@ -1301,6 +1325,7 @@ function Asking({
         {questionKind(language, question.type)} · {difficultyName(language, question.difficulty)}
       </p>
       <h2 className="prompt">{prompt}</h2>
+      <ChoiceList question={question} />
       {language === 'hr' ? (
         <button type="button" className="redo" onClick={onReplace}>
           {text.redo(language)}
@@ -1345,6 +1370,7 @@ function Reveal({
       </p>
       {timedOut ? <p className="banner warn">{text.timeUp(language)}</p> : null}
       <p className="asked">{prompt}</p>
+      <ChoiceList question={question} marked />
       <h2 className="answer">{answer}</h2>
       {language === 'hr' ? (
         <button type="button" className="redo" onClick={onReplace}>
@@ -1361,6 +1387,29 @@ function Reveal({
       </div>
     </main>
   )
+}
+
+function ChoiceList({ question, marked = false }: { question: Question; marked?: boolean }) {
+  const choices = question.choices ?? []
+  if (choices.length < 2) return null
+  return (
+    <ul className="choices">
+      {choices.map((choice, index) => (
+        <ChoiceLine
+          key={`${question.id}:${index}`}
+          id={`${question.id}:choice:${index}`}
+          text={choice}
+          marked={marked && choice === question.answer}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function ChoiceLine({ id, text, marked }: { id: string; text: string; marked: boolean }) {
+  const { language } = useI18n()
+  const line = useCroatian(language, id, text)
+  return <li className={marked ? 'choice choice--answer' : 'choice'}>{line}</li>
 }
 
 function Preparing({
@@ -1384,7 +1433,7 @@ function Preparing({
       </div>
       <div className="loading" role="status">
         <span className="spinner" aria-hidden="true" />
-        <span className="sr-only">{text.translating(language)}</span>
+        <span className="sr-only">{text.loading(language)}</span>
       </div>
     </main>
   )

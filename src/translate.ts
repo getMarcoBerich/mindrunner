@@ -55,14 +55,106 @@ function rankedTranslations(data: MemoryPayload): string[] {
   return options
 }
 
-async function fetchCroatian(text: string, signal?: AbortSignal): Promise<string[]> {
+const NAME_WORD = /^[A-Z][a-z]+(?:-[A-Z][a-z]+)?(?:'[a-z]+)?$/
+const NAME_STOP = new Set([
+  'United',
+  'States',
+  'Kingdom',
+  'Republic',
+  'Islands',
+  'Island',
+  'New',
+  'North',
+  'South',
+  'East',
+  'West',
+  'City',
+  'Saint',
+  'Mount',
+  'River',
+  'Sea',
+  'Ocean',
+])
+
+/** Lines that stay as written. Names on a choice list are not sent at all. */
+function leaveUntranslated(id: string, text: string): boolean {
+  if (/^[\d\s.,:+\-/%]+$/.test(text)) return true
+  if (/^[IVXLCDM]+$/i.test(text) && text.length <= 8) return true
+  if (/^[A-Z]{2,6}$/.test(text)) return true
+  if (!id.includes(':choice:')) return false
+  const words = text.split(/\s+/)
+  if (words.length < 2 || words.length > 3) return false
+  if (words.some((word) => NAME_STOP.has(word))) return false
+  return words.every((word) => NAME_WORD.test(word))
+}
+
+function contactEmail(): string | null {
+  const email = import.meta.env.VITE_TRANSLATE_EMAIL?.trim()
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
+  return email
+}
+
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length
+}
+
+/** MyMemory rejects a single line over 500 bytes. */
+function piecesOf(text: string): string[] {
+  if (byteLength(text) <= 450) return [text]
+  const sentences = text.split(/(?<=[.!?])\s+/)
+  const groups: string[] = []
+  let current = ''
+  for (const sentence of sentences) {
+    const next = current ? `${current} ${sentence}` : sentence
+    if (current && byteLength(next) > 450) {
+      groups.push(current)
+      current = sentence
+    } else {
+      current = next
+    }
+  }
+  if (current) groups.push(current)
+  return groups.flatMap((group) => {
+    if (byteLength(group) <= 450) return [group]
+    const words = group.split(/\s+/)
+    const lines: string[] = []
+    let line = ''
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word
+      if (line && byteLength(next) > 450) {
+        lines.push(line)
+        line = word
+      } else {
+        line = next
+      }
+    }
+    if (line) lines.push(line)
+    return lines
+  })
+}
+
+async function fetchPiece(text: string, signal?: AbortSignal): Promise<string[]> {
   const url = new URL('https://api.mymemory.translated.net/get')
   url.searchParams.set('q', text)
   url.searchParams.set('langpair', 'en|hr')
+  const email = contactEmail()
+  if (email) url.searchParams.set('de', email)
   const response = await fetch(url, { signal })
   if (!response.ok) return []
   const data = (await response.json()) as MemoryPayload
   return rankedTranslations(data)
+}
+
+async function fetchCroatian(text: string, signal?: AbortSignal): Promise<string[]> {
+  const pieces = piecesOf(text)
+  if (pieces.length === 1) return fetchPiece(pieces[0] ?? text, signal)
+  const translated: string[] = []
+  for (const piece of pieces) {
+    const line = (await fetchPiece(piece, signal))[0]
+    if (!line) return []
+    translated.push(line)
+  }
+  return [translated.join(' ')]
 }
 
 /** English stays English when the request fails. A successful line is remembered. */
@@ -70,12 +162,12 @@ export async function croatian(id: string, text: string, signal?: AbortSignal): 
   const hit = cachedCroatian(id)
   if (hit) return hit
   const trimmed = text.trim()
-  if (/^\d+$/.test(trimmed)) {
+  if (leaveUntranslated(id, trimmed)) {
     remember(id, trimmed)
     return trimmed
   }
   try {
-    const options = await fetchCroatian(text, signal)
+    const options = await fetchCroatian(trimmed, signal)
     const translated = options[0]
     if (!translated) return text
     remember(id, translated)
